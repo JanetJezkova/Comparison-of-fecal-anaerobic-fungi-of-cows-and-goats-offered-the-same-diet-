@@ -1,0 +1,201 @@
+#Importing demultiplexed fastq files
+qiime tools import \
+   --type 'SampleData[PairedEndSequencesWithQuality]' \
+   --input-path /home/qiime2/pgm/manifest.csv \
+   --output-path /home/qiime2/pgm/demux.qza \
+   --input-format PairedEndFastqManifestPhred33
+
+
+#Importing metadata (metadata)
+qiime metadata tabulate \
+  --m-input-file /home/qiime2/pgm/metadata.tsv \
+  --o-visualization /home/qiime2/pgm/tabulated-metadata.qzv
+  
+#Visualization
+qiime demux summarize \
+  --i-data /home/qiime2/pgm/demux.qza \
+  --o-visualization /home/qiime2/pgm/demux-summary.qzv
+
+#Quality filtering
+qiime dada2 denoise-paired \
+  --i-demultiplexed-seqs /home/qiime2/pgm/demux.qza \
+  --p-trim-left-f 15 \
+  --p-trim-left-r 15 \
+  --p-trunc-len-f 250 \
+  --p-trunc-len-r 250 \
+  --p-trunc-q 2 \
+  --p-n-threads 8 \
+  --o-representative-sequences /home/qiime2/pgm/rep-seqs.qza \
+  --o-table /home/qiime2/pgm/table.qza \
+  --o-denoising-stats /home/qiime2/pgm/stats-dada2.qza
+
+qiime metadata tabulate \
+  --m-input-file /home/qiime2/pgm/stats-dada2.qza \
+  --o-visualization /home/qiime2/pgm/stats-dada2.qzv
+
+qiime feature-table summarize \
+  --i-table /home/qiime2/pgm/table.qza \
+  --o-visualization /home/qiime2/pgm/table.qzv \
+  --m-sample-metadata-file /home/qiime2/pgm/metadata.tsv
+
+qiime feature-table tabulate-seqs \
+  --i-data /home/qiime2/pgm/rep-seqs.qza \
+  --o-visualization /home/qiime2/pgm/rep-seqs.qzv
+
+#Phylogenetic tree
+mkdir /home/qiime2/pgm/phylo
+qiime phylogeny align-to-tree-mafft-fasttree \
+  --i-sequences /home/qiime2/pgm/rep-seqs.qza \
+  --o-alignment /home/qiime2/pgm/phylo/aligned-rep-seqs.qza \
+  --o-masked-alignment /home/qiime2/pgm/phylo/masked-aligned-rep-seqs.qza \
+  --o-tree /home/qiime2/pgm/phylo/unrooted-tree.qza \
+  --o-rooted-tree /home/qiime2/pgm/phylo/rooted-tree.qza
+
+qiime diversity alpha-rarefaction \
+    --i-table /home/qiime2/pgm/table.qza \
+    --i-phylogeny /home/qiime2/pgm/phylo/rooted-tree.qza \
+    --p-max-depth 18000 \
+    --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+    --o-visualization /home/qiime2/pgm/alpha_rarefaction_18000.qzv
+
+#Alpha and beta diversity
+qiime diversity core-metrics-phylogenetic \
+  --i-phylogeny /home/qiime2/pgm/phylo/rooted-tree.qza \
+  --i-table /home/qiime2/pgm/table.qza \
+  --p-sampling-depth 18000 \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --output-dir /home/qiime2/pgm/core-metrics-results
+
+mkdir /home/qiime2/pgm/core-metrics-results/alpha
+
+qiime diversity alpha \
+  --i-table /home/qiime2/pgm/core-metrics-results/rarefied_table.qza \
+  --p-metric chao1 \
+  --o-alpha-diversity /home/qiime2/pgm/core-metrics-results/alpha/chao1_vector.qza
+
+#alpha diversity associations between categorical metadata columns
+
+qiime diversity alpha-group-significance \
+  --i-alpha-diversity /home/qiime2/pgm/core-metrics-results/alpha/chao1_vector.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --o-visualization /home/qiime2/pgm/core-metrics-results/alpha/chao1-group-significance.qzv
+
+qiime diversity alpha-group-significance \
+  --i-alpha-diversity /home/qiime2/pgm/core-metrics-results/faith_pd_vector.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --o-visualization /home/qiime2/pgm/core-metrics-results/faith-pd-group-significance.qzv
+
+qiime diversity alpha-group-significance \
+  --i-alpha-diversity /home/qiime2/pgm/core-metrics-results/evenness_vector.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --o-visualization /home/qiime2/pgm/core-metrics-results/evenness-group-significance.qzv
+
+qiime diversity alpha-group-significance \
+  --i-alpha-diversity /home/qiime2/pgm/core-metrics-results/shannon_vector.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --o-visualization /home/qiime2/pgm/core-metrics-results/shannon-group-significance.qzv
+
+qiime diversity alpha-group-significance \
+  --i-alpha-diversity /home/qiime2/pgm/core-metrics-results/observed_features_vector.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --o-visualization /home/qiime2/pgm/core-metrics-results/observed-features-group-significance.qzv
+
+# Taxonomical assignment
+mkdir /home/qiime2/pgm/taxonomy
+qiime feature-classifier classify-consensus-vsearch \
+ --i-query /home/qiime2/pgm/rep-seqs.qza \
+ --i-reference-reads /home/qiime2/Desktop/Classifiers/AGF_Full_region_v2.qza  \
+ --i-reference-taxonomy /home/qiime2/Desktop/Classifiers/AGF_Full_region_tax_v2.qza \
+ --p-perc-identity 0.99 \
+ --p-threads 8 \
+ --o-classification /home/qiime2/pgm/taxonomy/taxonomy-vsearch-lsu.qza
+
+# Barplot visualisation
+qiime taxa barplot \
+  --i-table /home/qiime2/pgm/table.qza \
+  --i-taxonomy /home/qiime2/pgm/taxonomy/taxonomy-vsearch-lsu.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --o-visualization /home/qiime2/pgm/taxonomy/taxa-bar-plots_vsearch_lsu.qzv
+
+#Group taxonomy Animal_species
+qiime feature-table group \
+  --i-table /home/qiime2/pgm/table.qza \
+  --p-axis sample \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --m-metadata-column "Animal_species" \
+  --p-mode sum \
+  --o-grouped-table /home/qiime2/pgm/taxonomy/grouped-table-Animal_species.qza
+
+qiime taxa barplot \
+  --i-table /home/qiime2/pgm/taxonomy/grouped-table-Animal_species.qza \
+  --i-taxonomy /home/qiime2/pgm/taxonomy/taxonomy-vsearch-lsu.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata_grouped_Animal_species.tsv \
+  --o-visualization /home/qiime2/pgm/taxonomy/taxa-bar-plots_vserach-Animal_species.qzv
+
+
+#Beta diversity Permanova
+qiime diversity beta-group-significance \
+  --i-distance-matrix /home/qiime2/pgm/core-metrics-results/bray_curtis_distance_matrix.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --m-metadata-column Animal_species \
+  --p-method permanova \
+  --o-visualization /home/qiime2/pgm/core-metrics-results/bray_curtis_distance_significance_Animal_species.qzv \
+  --p-pairwise
+
+qiime diversity beta-group-significance \
+  --i-distance-matrix /home/qiime2/pgm/core-metrics-results/jaccard_distance_matrix.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --m-metadata-column Animal_species \
+  --p-method permanova \
+  --o-visualization /home/qiime2/pgm/core-metrics-results/jaccard_distance_significance_Animal_species.qzv \
+  --p-pairwise
+
+qiime diversity beta-group-significance \
+  --i-distance-matrix /home/qiime2/pgm/core-metrics-results/unweighted_unifrac_distance_matrix.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --m-metadata-column Animal_species \
+  --p-method permanova \
+  --o-visualization /home/qiime2/pgm/core-metrics-results/unweighted_unifrac_distance_significance_Animal_species.qzv \
+  --p-pairwise
+
+qiime diversity beta-group-significance \
+  --i-distance-matrix /home/qiime2/pgm/core-metrics-results/weighted_unifrac_distance_matrix.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --m-metadata-column Animal_species \
+  --p-method permanova \
+  --o-visualization /home/qiime2/pgm/core-metrics-results/weighted_unifrac_distance_significance_Animal_species.qzv \
+  --p-pairwise
+
+
+qiime diversity beta-group-significance \
+  --i-distance-matrix /home/qiime2/pgm/core-metrics-results/bray_curtis_distance_matrix.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --m-metadata-column Animal_species \
+  --o-visualization /home/qiime2/pgm/core-metrics-results/bray_curtis_distance_significance_Animal_species_disp_pairwise.qzv \
+  --p-method permdisp \
+  --p-pairwise
+
+qiime diversity beta-group-significance \
+  --i-distance-matrix /home/qiime2/pgm/core-metrics-results/jaccard_distance_matrix.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --m-metadata-column Animal_species \
+  --o-visualization /home/qiime2/pgm/core-metrics-results/jaccard_distance_significance_Animal_species_disp_pairwise.qzv \
+  --p-method permdisp \
+  --p-pairwise
+
+
+qiime diversity beta-group-significance \
+  --i-distance-matrix /home/qiime2/pgm/core-metrics-results/weighted_unifrac_distance_matrix.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --m-metadata-column Animal_species \
+  --o-visualization /home/qiime2/pgm/core-metrics-results/weighted_unifrac_distance_significance_Animal_species_disp_pairwise.qzv \
+  --p-method permdisp \
+  --p-pairwise
+
+qiime diversity beta-group-significance \
+  --i-distance-matrix /home/qiime2/pgm/core-metrics-results/unweighted_unifrac_distance_matrix.qza \
+  --m-metadata-file /home/qiime2/pgm/metadata.tsv \
+  --m-metadata-column Animal_species \
+  --o-visualization /home/qiime2/pgm/core-metrics-results/unweighted_unifrac_distance_significance_Animal_species_disp_pairwise.qzv \
+  --p-method permdisp \
+  --p-pairwise
